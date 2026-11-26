@@ -109,6 +109,7 @@
         const BookText = (p) => <SvgIcon {...p}><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h6"/><path d="M8 11h8"/></SvgIcon>;
         const FileDown = (p) => <SvgIcon {...p}><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></SvgIcon>;
         const XIcon = (p) => <SvgIcon {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></SvgIcon>;
+        const Heart = (p) => <SvgIcon {...p}><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></SvgIcon>;
         const Save = (p) => <SvgIcon {...p}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></SvgIcon>;
         const Eye = (p) => <SvgIcon {...p}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></SvgIcon>;
         const MessageSquare = (p) => <SvgIcon {...p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></SvgIcon>;
@@ -802,7 +803,20 @@
                         await procesarDocumento(documento,true);
                     }
                 }catch(err){
-                    setErrorCarga('No se pudo obtener automáticamente el PDF. Descárgalo desde el enlace oficial y luego usa «Cargar PDF desde mi equipo» (disponible siempre). Detalle: '+(err?.message||'Error desconocido'));
+                    const detalle = String(err?.message || 'Error desconocido');
+                    if (modoPreguntas === 'ia') {
+                        const saturacion = /high demand|overloaded|overload|high traffic|try again later|unavailable|capacity|HTTP 503|status 503/i.test(detalle);
+                        const cuota = /resource.exhausted|rate.limit|quota|HTTP 429|status 429/i.test(detalle);
+                        setErrorCarga(saturacion
+                            ? 'Gemini está experimentando una alta demanda y no pudo completar las preguntas. Es un problema temporal del servicio de IA, NO de un archivo PDF. Puedes volver a intentarlo o generar menos preguntas.'
+                            : cuota
+                            ? 'Gemini ha alcanzado un límite de solicitudes o cuota de tu API Key. Revisa tu configuración de Gemini antes de reintentar. No necesitas cargar un PDF para este modo.'
+                            : `No se pudieron generar las preguntas con Gemini. Comprueba tu API Key y la conexión. Detalle: ${detalle}`);
+                    } else if (documentoRef.current) {
+                        setErrorCarga(`Se abrió el PDF, pero hubo un problema al preparar las preguntas: ${detalle}. Revisa el archivo o intenta seleccionar las páginas manualmente cuando esté disponible.`);
+                    } else {
+                        setErrorCarga(`El navegador no pudo obtener el PDF automáticamente desde el DEMRE. Descárgalo desde el enlace oficial y utiliza el botón «Cargar PDF desde mi equipo» que aparece arriba. Detalle: ${detalle}`);
+                    }
                     setGenerando('');
                 }finally{setEnProceso(false);setProgresoReal(null);}
             };
@@ -1398,7 +1412,11 @@
                                     <div><p className="font-black text-slate-800 text-sm">1. Carga tu prueba PAES descargada</p><p className="text-xs text-slate-500 mt-1 leading-relaxed">Selecciona el PDF en tu equipo o arrástralo aquí. Se procesará sin depender del acceso automático al sitio del DEMRE.</p></div>
                                 </div>
                             </div>
-                            <input ref={archivoRef} type="file" accept=".pdf,application/pdf" disabled={enProceso} onChange={cargarPDFLocal} aria-label="Seleccionar PDF de prueba PAES desde mi equipo" className="block w-full min-w-0 text-sm text-slate-700 rounded-lg border border-indigo-200 bg-white p-2 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-2.5 file:font-bold file:text-white hover:file:bg-indigo-700 disabled:opacity-50 cursor-pointer" />
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                                <button type="button" disabled={enProceso} onClick={()=>archivoRef.current?.click()} className="inline-flex w-full sm:w-auto justify-center items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 text-sm font-bold disabled:opacity-50 transition-colors"><Upload size={18}/> Cargar PDF desde mi equipo</button>
+                                <span className="text-xs leading-relaxed text-slate-600">Selecciona el cuadernillo original descargado del DEMRE en formato PDF. También puedes arrastrarlo a este recuadro.</span>
+                            </div>
+                            <input ref={archivoRef} id="paes-archivo-local" type="file" accept=".pdf,application/pdf" disabled={enProceso} onChange={cargarPDFLocal} aria-label="Seleccionar PDF de prueba PAES desde mi equipo" className="sr-only" />
                             {archivoNombre && <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-center gap-2 text-xs text-slate-700"><FileText size={14}/><span className="font-semibold break-all">{archivoNombre}</span><span className="text-slate-400">{paginasDocumento ? `· ${paginasDocumento} páginas` : ''}</span></div>}
                             {avisoArchivo && <p className="text-xs text-slate-600 leading-relaxed">{avisoArchivo}</p>}
                         </div>}
@@ -1418,13 +1436,31 @@
                                 <div className="ae-processing-visual" aria-hidden="true"><FileText size={31}/></div>
                                 <div className="min-w-0 flex-1"><div className="flex gap-2 items-center mb-1"><Loader2 size={16} className="animate-spin text-indigo-600"/><span className="font-black text-sm text-indigo-950">Preparando tu ensayo PAES</span></div>
                                     <p className="text-xs leading-relaxed text-indigo-800">{generando || 'Procesando archivo y recursos visuales…'}</p>
-                                    <p className="text-[11px] leading-relaxed text-slate-500 mt-1">Estamos conservando las imágenes, los gráficos y el formato de la prueba original.</p>
+                                    <p className="text-[11px] leading-relaxed text-slate-500 mt-1">{modoPreguntas==='ia' ? 'Creando preguntas originales de práctica; aquí no necesitas cargar un PDF.' : 'Conservando imágenes, gráficos y textos del cuadernillo original.'}</p>
                                 </div>
                             </div>
                             <div className={`ae-progress-track ${progresoReal !== null ? 'ae-determinate' : ''}`} aria-hidden="true">{progresoReal !== null && <div style={{width:`${progresoReal}%`,height:'100%',borderRadius:'999px',background:'#4f46e5',position:'relative',zIndex:1}} />}</div>
-                            <div className="text-[11px] text-slate-500 mt-2">{progresoReal !== null ? `Descarga del documento: ${progresoReal}%` : 'Analizando el documento. Esta animación indica actividad, no un porcentaje estimado.'}</div>
+                            <div className="text-[11px] text-slate-500 mt-2">{progresoReal !== null ? `Descarga del documento: ${progresoReal}%` : modoPreguntas==='ia' ? 'Esperando respuesta de Gemini. Esta animación indica actividad, no un porcentaje estimado.' : 'Analizando el documento. Esta animación indica actividad, no un porcentaje estimado.'}</div>
                         </div>}
-                        {errorCarga && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 leading-relaxed"><p className="font-bold">{documentoRef.current?'Revisión necesaria para preparar el ensayo':'No fue posible abrir el PDF automáticamente'}</p><p className="mt-2">{errorCarga}</p><div className="flex flex-wrap items-center gap-3 mt-4"><a href={actual.pdf} target="_blank" rel="noopener noreferrer" className="text-amber-900 underline font-bold">Consultar PDF en DEMRE</a><button type="button" onClick={()=>archivoRef.current?.click()} disabled={enProceso} className="bg-white px-3 py-2 rounded-lg border border-amber-300 font-bold flex items-center gap-2"><Upload size={15}/> Elegir otro PDF</button></div></div>}
+                        {errorCarga && <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 text-sm text-amber-950 leading-relaxed">
+                            <div className="flex gap-3 items-start"><AlertCircle size={22} className="text-amber-800 shrink-0 mt-0.5"/><div className="min-w-0 flex-1">
+                                <p className="font-black text-base">{modoPreguntas==='ia'?'No se pudieron generar las preguntas con IA':documentoRef.current?'El PDF necesita revisión':'No se pudo descargar el PDF del DEMRE automáticamente'}</p>
+                                <p className="mt-2 whitespace-pre-wrap">{errorCarga}</p>
+                                {modoPreguntas==='ia' ? <>
+                                    <p className="mt-3 text-xs text-amber-900">Estás en <b>«Preguntas originales con IA»</b>: aquí no tienes que subir ningún PDF. Si quieres trabajar con un cuadernillo del DEMRE, cambia a una de las modalidades oficiales.</p>
+                                    <div className="flex flex-wrap items-center gap-2 mt-4">
+                                        <button type="button" onClick={generarEnsayo} disabled={enProceso || !correcto} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white px-4 py-3 font-bold disabled:opacity-50"><Sparkles size={17}/> Reintentar generación con IA</button>
+                                        <button type="button" onClick={()=>cambiarModoPreguntas('primeras')} disabled={enProceso} className="inline-flex items-center gap-2 rounded-xl border border-amber-400 bg-white hover:bg-amber-100 px-4 py-3 font-bold disabled:opacity-50"><FileText size={17}/> Usar prueba oficial en PDF</button>
+                                    </div>
+                                </> : <>
+                                    <p className="mt-3 text-xs text-amber-900">Para utilizar preguntas oficiales, descarga el PDF del DEMRE y ábrelo con el botón de carga. <b>No necesitas que funcione la descarga automática.</b></p>
+                                    <div className="flex flex-wrap items-center gap-2 mt-4">
+                                        <button type="button" onClick={()=>archivoRef.current?.click()} disabled={enProceso} className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white px-4 py-3 font-bold disabled:opacity-50"><Upload size={17}/> Cargar PDF desde mi equipo</button>
+                                        <a href={actual.pdf} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-amber-400 bg-white hover:bg-amber-100 px-4 py-3 font-bold text-amber-950"><FileText size={17}/> Descargar PDF original del DEMRE</a>
+                                    </div>
+                                </>}
+                            </div></div>
+                        </div>}
                     </div>
                 </section>
                 <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm">
@@ -1474,6 +1510,96 @@
         };
 
 
+        // --- APOYO VOLUNTARIO: botón oficial PayPal Hosted Buttons ---
+        // Ambos identificadores son públicos. NO se necesitan ni se incrustan secretos API.
+        const PAYPAL_APOYO_SDK_URL = 'https://www.paypal.com/sdk/js?client-id=BAAmBTG3gcj6ogfhh7kIEhyU9GIPlUqPxHIGkg1T5V_IR3SfMEYv8x-MtLBgZCiRTCWwaHLbtPH-ggK-70&components=hosted-buttons&disable-funding=venmo&currency=USD';
+        const PAYPAL_APOYO_BOTON_ID = 'BLSCMKBK9VWRW';
+        const PAYPAL_APOYO_CONTENEDOR_ID = 'paypal-container-BLSCMKBK9VWRW';
+        let paypalApoyoSdkPromise = null;
+        const cargarPayPalApoyoSDK = () => {
+            if (window.paypal && typeof window.paypal.HostedButtons === 'function') return Promise.resolve();
+            if (paypalApoyoSdkPromise) return paypalApoyoSdkPromise;
+            paypalApoyoSdkPromise = new Promise((resolve, reject) => {
+                let script = document.querySelector('script[data-ae-paypal-apoyo="1"]');
+                const nuevo = !script;
+                if (!script) {
+                    script = document.createElement('script');
+                    script.src = PAYPAL_APOYO_SDK_URL;
+                    script.async = true;
+                    script.dataset.aePaypalApoyo = '1';
+                }
+                const alCargar = () => {
+                    if (window.paypal && typeof window.paypal.HostedButtons === 'function') resolve();
+                    else {
+                        paypalApoyoSdkPromise = null;
+                        reject(new Error('PayPal no pudo iniciar el botón de aportes en este navegador.'));
+                    }
+                };
+                const alFallar = () => {
+                    script.remove();
+                    paypalApoyoSdkPromise = null;
+                    reject(new Error('No fue posible cargar PayPal. Revisa la conexión a internet o el bloqueador de contenidos.'));
+                };
+                script.addEventListener('load', alCargar, { once: true });
+                script.addEventListener('error', alFallar, { once: true });
+                if (nuevo) document.head.appendChild(script);
+            });
+            return paypalApoyoSdkPromise;
+        };
+
+        const DialogoApoyoPayPal = ({ onCerrar }) => {
+            const [estado, setEstado] = useState('cargando');
+            const [detalle, setDetalle] = useState('');
+            const [reintento, setReintento] = useState(0);
+            const cerrarRef = useRef(null);
+            const divPayPalRef = useRef(null);
+            useEffect(() => {
+                cerrarRef.current?.focus();
+                const escucharEscape = e => { if (e.key === 'Escape') onCerrar(); };
+                document.addEventListener('keydown', escucharEscape);
+                return () => document.removeEventListener('keydown', escucharEscape);
+            }, [onCerrar]);
+            useEffect(() => {
+                let sigueMontado = true;
+                const div = divPayPalRef.current;
+                if (!div) return;
+                div.replaceChildren();
+                setEstado('cargando');
+                setDetalle('');
+                cargarPayPalApoyoSDK()
+                    .then(() => {
+                        if (!sigueMontado) return;
+                        return window.paypal.HostedButtons({ hostedButtonId: PAYPAL_APOYO_BOTON_ID })
+                            .render('#' + PAYPAL_APOYO_CONTENEDOR_ID);
+                    })
+                    .then(() => { if (sigueMontado) setEstado('listo'); })
+                    .catch(error => {
+                        if (!sigueMontado) return;
+                        setDetalle(error?.message || 'No se pudo mostrar el botón de PayPal.');
+                        setEstado('error');
+                    });
+                return () => { sigueMontado = false; };
+            }, [reintento]);
+            return <div className="fixed inset-0 z-[999998] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onMouseDown={e=>{ if (e.target===e.currentTarget) onCerrar(); }} role="dialog" aria-modal="true" aria-labelledby="ae-apoyo-titulo">
+                <div className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-100 p-5 sm:p-7">
+                    <div className="flex items-start justify-between gap-4 mb-3">
+                        <div className="flex gap-3 items-center">
+                            <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center shrink-0"><Heart size={23}/></div>
+                            <div><h2 id="ae-apoyo-titulo" className="text-xl font-black text-slate-900">Apoya este proyecto</h2><p className="text-xs text-slate-500 mt-1">Aporte voluntario · PayPal</p></div>
+                        </div>
+                        <button ref={cerrarRef} type="button" onClick={onCerrar} aria-label="Cerrar ventana de apoyo" className="p-2.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200"><XIcon size={19}/></button>
+                    </div>
+                    <p className="text-sm text-slate-600 leading-relaxed mb-5">El Asistente de Evaluación es gratuito. Si te ha resultado útil, puedes colaborar voluntariamente con su desarrollo y mantenimiento. Tú eliges el monto.</p>
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 min-h-[128px]">
+                        {estado==='cargando' && <div role="status" className="flex items-center gap-3 text-sm text-indigo-700 font-semibold mb-4"><Loader2 size={18} className="animate-spin"/> Conectando con PayPal…</div>}
+                        {estado==='error' && <div role="alert" className="mb-3 text-sm text-amber-900"><p className="font-bold mb-1">No fue posible mostrar PayPal</p><p className="text-xs leading-relaxed">{detalle}</p><button type="button" onClick={()=>setReintento(n=>n+1)} className="mt-3 px-4 py-2 rounded-lg text-xs font-bold bg-white border border-amber-300 hover:bg-amber-50">Volver a intentar</button></div>}
+                        <div id={PAYPAL_APOYO_CONTENEDOR_ID} ref={divPayPalRef} aria-label="Botón oficial de PayPal para aporte voluntario"/>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-4 leading-relaxed">El pago se gestiona en el entorno seguro de PayPal, en USD. Esta página no recoge ni almacena los datos de tu tarjeta. El aporte es voluntario y no corresponde necesariamente a una donación con beneficios tributarios.</p>
+                </div>
+            </div>;
+        };
+
         const App = () => {
             const [showInitialPopup, setShowInitialPopup] = useState(true);
             const [autoGuardado, setAutoGuardado] = useState(() => { try { return localStorage.getItem('ae_autoguardado_v7') !== 'off'; } catch { return false; } });
@@ -1486,6 +1612,7 @@
             const showAlert = (message) => setAlertMessage({ message });
 
             const [isSidebarOpen, setIsSidebarOpen] = useState(() => typeof window === 'undefined' ? true : window.innerWidth >= 768);
+            const [apoyoPayPalAbierto, setApoyoPayPalAbierto] = useState(false);
             const [exigencia, setExigencia] = useState(60);
             const [activeTab, setActiveTab] = useState('config_rubrica');
             const [isInstrumentDropdownOpen, setIsInstrumentDropdownOpen] = useState(false);
@@ -4010,6 +4137,8 @@ Responde con texto claro, usa emojis en titles de cada sección, y no incluyas a
                         </div>
                     )}
 
+                    {apoyoPayPalAbierto && <DialogoApoyoPayPal onCerrar={() => setApoyoPayPalAbierto(false)} />}
+
                     <CustomModal 
                         alertData={alertMessage} 
                         confirmData={confirmState} 
@@ -4180,6 +4309,14 @@ Responde con texto claro, usa emojis en titles de cada sección, y no incluyas a
                                         Obtener mi clave gratis en Google AI Studio &rarr;
                                     </a>
                                 </div>
+                                <div className="mt-6 pt-5 border-t border-slate-200">
+                                    <div className="rounded-2xl border border-rose-100 bg-gradient-to-br from-rose-50 via-white to-indigo-50 px-4 py-4">
+                                        <div className="flex items-center gap-2 font-bold text-slate-900 text-sm"><Heart size={17} className="text-rose-600"/> Apoya este proyecto</div>
+                                        <p className="text-xs text-slate-600 leading-relaxed mt-2 mb-3">Tu aporte voluntario ayuda a mantener y mejorar esta herramienta gratuita para docentes.</p>
+                                        <button type="button" onClick={() => setApoyoPayPalAbierto(true)} className="w-full rounded-xl py-2.5 px-3 bg-[#0070BA] hover:bg-[#005EA6] text-white font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors"><Heart size={15}/> Apoyar con PayPal</button>
+                                        <p className="text-center text-[10px] text-slate-500 mt-2">Monto libre · USD · Pago seguro</p>
+                                    </div>
+                                </div>
 
                             </div>
                         </aside>
@@ -4194,7 +4331,7 @@ Responde con texto claro, usa emojis en titles de cada sección, y no incluyas a
                                         <p className="text-sm text-neutral-500 mt-1">Crea instrumentos, corrige y genera reportes desde un solo lugar.</p>
                                     </div>
                                 </div>
-                                <div className="flex flex-col sm:flex-row gap-2 items-end sm:items-center"><select aria-label="Cambiar instrumento" value={tipoInstrumento} onChange={e=>{setTipoInstrumento(e.target.value);setActiveTab(`config_${e.target.value}`)}} className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2 text-indigo-900 text-xs font-bold"><option value="rubrica">Rúbrica</option><option value="cotejo">Lista de Cotejo</option><option value="escala">Escala de Apreciación</option><option value="multiple">Selección Multiple</option><option value="paes">PAES (Beta)</option></select><span className="bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><CheckCircle2 size={14} /> Datos locales</span></div>
+                                <div className="flex flex-col sm:flex-row gap-2 items-end sm:items-center"><button type="button" onClick={() => setApoyoPayPalAbierto(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-100" title="Apoyar voluntariamente el proyecto con PayPal"><Heart size={15}/> Apoyar</button><select aria-label="Cambiar instrumento" value={tipoInstrumento} onChange={e=>{setTipoInstrumento(e.target.value);setActiveTab(`config_${e.target.value}`)}} className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2 text-indigo-900 text-xs font-bold"><option value="rubrica">Rúbrica</option><option value="cotejo">Lista de Cotejo</option><option value="escala">Escala de Apreciación</option><option value="multiple">Selección Multiple</option><option value="paes">PAES (Beta)</option></select><span className="bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><CheckCircle2 size={14} /> Datos locales</span></div>
                             </div>
 
                             <nav className="flex gap-8 relative z-[90] overflow-visible" aria-label="Navegación principal">
